@@ -344,10 +344,13 @@ MF.design = (() => {
     const radius = Math.min(d.cell.radius, inner / 2);
     return {
       U, inset, inner, radius, gap, line,
-      pad: 5 + (d.cell.letterShape === 'circle' ? 0 : radius * 0.22),
+      // Marge intérieure des définitions : juste ce qu'il faut pour ne pas toucher les traits
+      pad: 3.5 + (d.cell.letterShape === 'circle' ? 0 : radius * 0.22),
       clueFont: font(d.font.clue).css, clueWeight: weightFor(d.font.clue, d.font.clueWeight),
       letterFont: font(d.font.letter).css, letterWeight: weightFor(d.font.letter, 700),
-      upper: !!d.font.upper, lineH: 1.1, maxFs: d.font.clueSize, minFs: 6.5,
+      upper: !!d.font.upper, lineH: 1.05, maxFs: d.font.clueSize, minFs: 6.5, floorFs: 5,
+      // Resserrements permis pour les longues définitions (plus lisible qu'un texte plus petit)
+      squeeze: [1, 0.92, 0.85, 0.78],
     };
   }
 

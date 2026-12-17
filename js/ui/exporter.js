@@ -23,6 +23,10 @@ MF.exporter = (() => {
     svg: { label: 'SVG', mime: 'image/svg+xml', alpha: true, hint: t('Vectoriel : Canva, Illustrator, impression géante') },
   };
 
+  /** Surface maximale d'une image : ~16,7 Mpx sur iPhone / iPad (au-delà, image vide ou refusée), plus ailleurs. */
+  const appleMobile = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const MAX_PX = appleMobile ? 16e6 : 100e6;
+
   /** Copie du puzzle adaptée à l'export (fond transparent si demandé). */
   function exportPuzzle(pz, { transparent }) {
     if (!transparent) return pz;
@@ -53,16 +57,27 @@ MF.exporter = (() => {
     const ty = TYPES[o.type] || TYPES.png;
     const scene = sceneOf(page, o, MF.assets.url);
     if (o.noPrint) scene.print = 0;
-    // JPEG n'a pas de transparence : fond blanc dessous
-    const cv = await MF.renderers.canvas(scene, { scale: o.width / scene.W, matte: ty.alpha ? null : '#ffffff' });
-    let blob;
-    try { blob = await new Promise(r => cv.toBlob(r, ty.mime, o.quality)); } catch (e) {
-      cv.width = cv.height = 0;
-      if (e?.name !== 'SecurityError') throw e;
-      // Canvas jugé non sûr par le navigateur : nouvel essai sans l'effet impression
-      if (!o.noPrint && scene.print) return render(page, { ...o, noPrint: true });
-      throw new Error(t('Export bloqué par le navigateur : essayez le format SVG ou PDF'), { cause: e });
+    // Image trop grande pour le navigateur (iPhone / iPad surtout) : largeur ramenée à ce qu'il sait dessiner
+    const width = Math.min(o.width, Math.floor(Math.sqrt((MAX_PX * scene.W) / scene.H)));
+    const smaller = Math.round(width * 0.7);
+    let cv, blob;
+    try {
+      // JPEG n'a pas de transparence : fond blanc dessous
+      cv = await MF.renderers.canvas(scene, { scale: width / scene.W, matte: ty.alpha ? null : '#ffffff' });
+      blob = await new Promise(r => cv.toBlob(r, ty.mime, o.quality));
+    } catch (e) {
+      if (cv) cv.width = cv.height = 0;
+      if (e?.name === 'SecurityError') {
+        // Canvas jugé non sûr par le navigateur : nouvel essai sans l'effet impression
+        if (!o.noPrint && scene.print) return render(page, { ...o, noPrint: true });
+        throw new Error(t('Export bloqué par le navigateur : essayez le format SVG ou PDF'), { cause: e });
+      }
+      // Mémoire insuffisante pour cette taille : nouvel essai plus petit
+      if (smaller >= 600) return render(page, { ...o, width: smaller });
+      throw e;
     }
+    // Canvas refusé sans erreur (trop grand) : nouvel essai plus petit
+    if (!blob && smaller >= 600) { cv.width = cv.height = 0; return render(page, { ...o, width: smaller }); }
     cv.width = cv.height = 0; // libère la mémoire tout de suite
     // Navigateur sans encodeur WebP : il renvoie du PNG, on garde la bonne extension
     const ext = blob?.type === 'image/png' ? 'png' : o.type === 'jpeg' ? 'jpg' : o.type;

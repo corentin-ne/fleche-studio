@@ -67,6 +67,27 @@
     eq(MF.util.slug('***', 'grille'), 'grille');
     eq(MF.util.slug('x'.repeat(100)).length, 60);
   });
+  test('définitions longues : texte resserré plutôt que minuscule, jamais hors de la case', () => {
+    const o = { family: 'Arial, sans-serif', weight: 600, lineH: 1.05, max: 17, min: 6.5, floor: 5 };
+    const long = 'Animal australien qui porte son petit dans une poche ventrale';
+    const plain = MF.text.fit(long, 90, 41.5, o);
+    const squeezed = MF.text.fit(long, 90, 41.5, { ...o, squeeze: [1, 0.92, 0.85, 0.78] });
+    eq(plain.sx, 1);
+    assert(squeezed.size > plain.size, `${squeezed.size} > ${plain.size}`);
+    for (const r of [plain, squeezed]) {
+      assert(r.lines.length * r.size * o.lineH <= 41.5, 'hauteur');
+      for (const l of r.lines) assert(MF.text.measure(l, r.size, o.family, o.weight) * r.sx <= 90 + 0.01, `largeur : ${l}`);
+    }
+    // Rien ne tient même au minimum : on descend jusqu'au plancher plutôt que de déborder
+    const huge = MF.text.fit(`${long} `.repeat(5), 90, 41.5, { ...o, squeeze: [1, 0.78] });
+    assert(huge.size < o.min && huge.size >= o.floor, `${huge.size}`);
+    // Césure : jamais moins de 3 lettres en fin de mot
+    const cut = MF.text.wrap('anticonstitutionnellement', 10, 60, o.family, o.weight);
+    assert(cut.length > 1 && [...cut[cut.length - 1]].length >= 3, cut.join('|'));
+    // Rendu : le texte resserré garde son point d'ancrage, en SVG
+    const svg = MF.renderers.svg({ W: 100, H: 100, ops: [{ op: 'text', x: 50, y: 50, text: 'Abc', size: 10, sx: 0.8, anchor: 'middle' }] }, { forExport: true });
+    assert(/transform="matrix\(0\.8 0 0 1 10 0\)"/.test(svg), svg);
+  });
   test('pool : ordre des résultats et nombre de tâches simultanées bornés', async () => {
     let running = 0, peak = 0;
     const out = await MF.util.pool([5, 1, 4, 2, 3], 2, async (n, i) => {

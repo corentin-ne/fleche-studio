@@ -9,22 +9,23 @@ MF.text = (() => {
   let ctx = null;
   const cache = new Map();
 
-  /** Largeur d'un texte (unités = px de la taille donnée). */
+  /** Largeur d'un texte (unités = px de la taille donnée). Mesurée une fois à 100 px : la largeur est proportionnelle à la taille. */
   function measure(text, size, family, weight = 600) {
-    const k = `${weight}|${family}|${size}|${text}`;
+    const k = `${weight}|${family}|${text}`;
     let w = cache.get(k);
-    if (w !== undefined) return w;
-    ctx = ctx || document.createElement('canvas').getContext('2d');
-    ctx.font = `${weight} ${size}px ${family}`;
-    w = ctx.measureText(text).width;
-    if (cache.size > 20000) cache.clear();
-    cache.set(k, w);
-    return w;
+    if (w === undefined) {
+      ctx = ctx || document.createElement('canvas').getContext('2d');
+      ctx.font = `${weight} 100px ${family}`;
+      w = ctx.measureText(text).width;
+      if (cache.size > 20000) cache.clear();
+      cache.set(k, w);
+    }
+    return (w * size) / 100;
   }
   /** À appeler quand une police finit de charger (les mesures changent). */
   const invalidate = () => cache.clear();
 
-  /** Coupe un mot trop long pour la largeur, avec un tiret. */
+  /** Coupe un mot trop long pour la largeur, avec un tiret (jamais moins de 3 lettres en fin de mot). */
   function splitLongWord(word, size, maxW, family, weight) {
     const parts = [];
     let cur = '';
@@ -32,6 +33,11 @@ MF.text = (() => {
       if (cur && measure(cur + ch + '-', size, family, weight) > maxW) { parts.push(cur + '-'); cur = ch; } else cur += ch;
     }
     if (cur) parts.push(cur);
+    const n = parts.length;
+    if (n > 1 && [...parts[n - 1]].length < 3) {
+      const prev = [...parts[n - 2].slice(0, -1)], take = Math.min(3 - [...parts[n - 1]].length, prev.length - 2);
+      if (take > 0) { parts[n - 1] = prev.slice(-take).join('') + parts[n - 1]; parts[n - 2] = prev.slice(0, -take).join('') + '-'; }
+    }
     return parts;
   }
 
@@ -58,25 +64,44 @@ MF.text = (() => {
 
   /**
    * Plus grande taille de police (entre min et max) pour laquelle le texte tient dans la boîte.
+   * `squeeze` : resserrements horizontaux permis (1 = aucun). Un texte un peu resserré reste
+   * plus lisible qu'un texte plus petit : on garde le meilleur compromis taille × largeur.
+   * La césure d'un mot n'est retenue que si elle fait nettement grandir le texte.
+   * Si rien ne tient à la taille minimale, on descend jusqu'à `floor` plutôt que de déborder.
    * @param {string} text
    * @param {number} boxW
    * @param {number} boxH
-   * @param {{ family?: string, weight?: number, lineH?: number, max?: number, min?: number }} [o]
+   * @param {{ family?: string, weight?: number, lineH?: number, max?: number, min?: number, floor?: number, squeeze?: number[] }} [o]
+   * @returns {{ size: number, lines: string[], sx: number }}
    */
-  function fit(text, boxW, boxH, { family, weight = 600, lineH = 1.1, max = 17, min = 6.5 } = {}) {
+  function fit(text, boxW, boxH, { family, weight = 600, lineH = 1.1, max = 17, min = 6.5, floor = min, squeeze = [1] } = {}) {
     const clean = String(text || '').trim();
-    if (!clean) return { size: max, lines: [] };
-    let best = null;
-    // 1er passage sans couper de mot ; 2e passage avec césure forcée en dernier recours.
-    for (const allowSplit of [false, true]) {
-      for (let size = max; size >= min; size -= 0.5) {
-        const lines = wrap(clean, size, boxW, family, weight, allowSplit);
-        if (!lines) continue;
-        best = { size, lines };
-        if (lines.length * size * lineH <= boxH) return best;
+    if (!clean) return { size: max, lines: [], sx: 1 };
+    const SPLIT = 0.85; // une césure doit faire gagner au moins 15 %
+    const STEP = 0.25;
+    let best = null, score = 0;
+    for (const sx of squeeze) {
+      for (const allowSplit of [false, true]) {
+        const k = sx ** 0.4 * (allowSplit ? SPLIT : 1);
+        for (let size = max; size >= min - 1e-9; size -= STEP) {
+          if (size * k <= score) break; // ne peut plus faire mieux
+          const lines = wrap(clean, size, boxW / sx, family, weight, allowSplit);
+          if (lines && lines.length * size * lineH <= boxH) {
+            score = size * k;
+            best = { size, lines, sx };
+            break;
+          }
+        }
       }
     }
-    return best;
+    if (best) return best;
+    // Rien ne tient : plus petit et plus resserré, jusqu'au plancher
+    const sx = Math.min(...squeeze);
+    for (let size = min - STEP; size >= floor - 1e-9; size -= STEP) {
+      const lines = wrap(clean, size, boxW / sx, family, weight, true);
+      if (lines.length * size * lineH <= boxH) return { size, lines, sx };
+    }
+    return { size: floor, lines: wrap(clean, floor, boxW / sx, family, weight, true), sx };
   }
 
   return { measure, invalidate, wrap, fit };

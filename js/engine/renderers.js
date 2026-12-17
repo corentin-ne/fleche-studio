@@ -102,7 +102,9 @@ MF.renderers = (() => {
           const anchor = o.anchor && o.anchor !== 'start' ? ` text-anchor="${o.anchor}"` : '';
           const base = o.baseline === 'middle' ? ' dominant-baseline="central"' : '';
           const family = o.emoji ? EMOJI_FONT : o.font;
-          return `<text${attrs(o)} x="${f(o.x)}" y="${f(o.y)}" font-family='${xml(family)}' font-size="${f(o.size)}" font-weight="${o.weight || 400}" fill="${paint(o.fill)}"${anchor}${base}${o.ls ? ` letter-spacing="${o.ls}"` : ''}>${xml(o.text)}</text>`;
+          // Texte resserré (sx < 1) : mise à l'échelle horizontale autour de son point d'ancrage
+          const squeeze = o.sx && o.sx < 1 ? ` transform="matrix(${Math.round(o.sx * 1000) / 1000} 0 0 1 ${f(o.x * (1 - o.sx))} 0)"` : '';
+          return `<text${attrs(o)}${squeeze} x="${f(o.x)}" y="${f(o.y)}" font-family='${xml(family)}' font-size="${f(o.size)}" font-weight="${o.weight || 400}" fill="${paint(o.fill)}"${anchor}${base}${o.ls ? ` letter-spacing="${o.ls}"` : ''}>${xml(o.text)}</text>`;
         }
         case 'image': {
           if (!o.src) return '';
@@ -254,7 +256,10 @@ MF.renderers = (() => {
           g.textAlign = o.anchor === 'middle' ? 'center' : o.anchor === 'end' ? 'right' : 'left';
           g.textBaseline = o.baseline === 'middle' ? 'middle' : 'alphabetic';
           if ('letterSpacing' in g) g.letterSpacing = o.ls ? `${o.ls}px` : '0px';
-          withShadow(o, () => { g.fillStyle = paint(o.fill) || '#000'; g.fillText(o.text, o.x, o.y); });
+          withShadow(o, () => {
+            g.fillStyle = paint(o.fill) || '#000';
+            if (o.sx && o.sx < 1) { g.save(); g.translate(o.x, o.y); g.scale(o.sx, 1); g.fillText(o.text, 0, 0); g.restore(); } else g.fillText(o.text, o.x, o.y);
+          });
           break;
         }
         case 'image': {

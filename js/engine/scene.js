@@ -132,12 +132,12 @@ MF.scene = (() => {
         }
         const clueInk = MC ? MC.clueInk(r, c) : C.clueInk;
         for (const cl of cell.clues) {
-          const { size: fs, lines } = cl.fit;
+          const { size: fs, lines, sx = 1 } = cl.fit;
           const blockH = lines.length * fs * m.lineH;
           const t = y + cl.box.y + (cl.box.h - blockH) / 2;
           lines.forEach((text, k) => ops.push({
             op: 'text', x: x + cl.box.x + cl.box.w / 2, y: t + k * fs * m.lineH + (fs * m.lineH - fs) / 2 + fs * 0.8,
-            text, size: fs, font: m.clueFont, weight: m.clueWeight, fill: clueInk, anchor: 'middle',
+            text, size: fs, font: m.clueFont, weight: m.clueWeight, fill: clueInk, anchor: 'middle', ...(sx < 1 ? { sx } : {}),
           }));
           if (cl.missing && !opts.forExport) {
             const narrow = cl.box.w < U / 2;

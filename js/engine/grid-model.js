@@ -114,7 +114,7 @@ MF.gridModel = (() => {
     const model = { game, cols, rows, band: shape === 'rect' ? top : 0, top, shape, mask, cells, slots };
 
     if (game === 'fleches') {
-      const fitOpts = { family: m.clueFont, weight: m.clueWeight, lineH: m.lineH, max: m.maxFs, min: m.minFs };
+      const fitOpts = { family: m.clueFont, weight: m.clueWeight, lineH: m.lineH, max: m.maxFs, min: m.minFs, floor: m.floorFs, squeeze: m.squeeze };
       for (const [hk, list] of byHolder) {
         const [r, c] = hk.split(',').map(Number);
         const clues = list.sort((a, b) => CLUE_ORDER[a.arrow] - CLUE_ORDER[b.arrow]);
